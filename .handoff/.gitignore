@@ -1,0 +1,4 @@
+# Machine-local runtime state, logs, locks and the latest handoff record.
+# tasks.json and config.json may be committed if the queue should travel with the repo.
+run/
+handoff.json

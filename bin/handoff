@@ -1,0 +1,4 @@
+#!/bin/sh
+# Entry point. Symlink into PATH: ln -s "$PWD/bin/handoff" ~/.local/bin/handoff
+here=$(dirname "$(readlink -f "$0")")
+PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m handoff "$@"

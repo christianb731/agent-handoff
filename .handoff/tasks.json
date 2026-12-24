@@ -1,0 +1,34 @@
+{
+  "next_id": 2,
+  "tasks": [
+    {
+      "id": "T1",
+      "objective": "Review agent-handoff-orchestrator for Codex-specific issues: verify codex exec/resume flags, --output-schema strictness, the git_writable sandbox override and usage-limit error texts against codex-cli as installed; fix defects with tests.",
+      "priority": 1,
+      "depends_on": [],
+      "capability": "research",
+      "files": [
+        "handoff/providers.py",
+        "handoff/usage.py",
+        "docs/DESIGN.md"
+      ],
+      "acceptance": [
+        "Every finding is either fixed with a test or documented in docs/DESIGN.md section 4",
+        "python3 -m unittest passes"
+      ],
+      "tests": [
+        "python3 -m unittest -v"
+      ],
+      "notes": "",
+      "status": "pending",
+      "assigned_provider": null,
+      "checkpoint": null,
+      "sessions": {},
+      "attempts": 0,
+      "failures": [],
+      "do_not_repeat": [],
+      "created_at": "2026-12-24T18:25:34-0500",
+      "updated_at": "2026-12-24T18:25:34-0500"
+    }
+  ]
+}
