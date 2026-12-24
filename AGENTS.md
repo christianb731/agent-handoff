@@ -7,4 +7,4 @@ Deterministic tool that runs Codex CLI and Claude Code non-interactively against
 - Run `python3 -m unittest -v` before every commit. Add a scenario test with the fake providers for each behaviour change. Never exhaust a real subscription for testing; use usage overrides.
 - Provider event formats must match what the installed CLIs emit. When a CLI changes, capture a real sample, update the parser and the fake together, and record the CLI version in docs/DESIGN.md.
 - Safety invariants: never enable paid API usage or overage, never consume Codex rate-limit reset credits, never read credentials or call private endpoints, never force-push or rewrite history, never discard working-tree changes.
-- Commit focused, verified changes with descriptive messages. This repository has no remote yet.
+- Commit focused, verified changes with descriptive messages. The remote is origin/main (GitHub). The Codex sandbox has no network, so a human pushes after review.

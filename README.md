@@ -6,7 +6,7 @@ A small, deterministic tool that runs **Codex CLI** (primary) and **Claude Code*
 - Python 3 standard library only, no services or databases. All state lives in `<repo>/.handoff/`.
 - Neither assistant needs to know how the tool works. Each one sees an ordinary task prompt and follows the repository's own `AGENTS.md`.
 
-See [docs/DESIGN.md](docs/DESIGN.md) for the verified provider interfaces, architecture, limitations and recommended next features.
+See [docs/DESIGN.md](docs/DESIGN.md) for the verified provider interfaces, architecture, limitations and recommended next features, and [docs/CODEX_RESUME.md](docs/CODEX_RESUME.md) for the steps to take when Codex resets.
 
 ## Setup
 
