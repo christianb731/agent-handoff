@@ -135,7 +135,7 @@ def main():
         return 0
     if kind == "usage_limit":
         if KIND == "codex":
-            jdump({"type": "turn.failed", "error": {"message": "You've hit your usage limit. Try again at 4:12 PM."}})
+            jdump({"type": "turn.failed", "error": {"message": step.get("message", "You've hit your usage limit.")}})
             return 1
         jdump({"type": "assistant", "message": {"content": [{"type": "text", "text": "Claude usage limit reached"}]}, "error": "rate_limit"})
         jdump({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": sid,
@@ -154,6 +154,8 @@ def main():
 
     result = None if kind == "no_result" else final(step.get("status", "completed"),
                                                      failed_approaches=step.get("failed_approaches", []))
+    if "overrides" in step:
+        result.update(step["overrides"])
     text = "I made changes but forgot the JSON." if result is None else json.dumps(result)
     if KIND == "codex":
         jdump({"type": "item.completed", "item": {"id": "item_0", "type": "agent_message", "text": text}})

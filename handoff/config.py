@@ -39,7 +39,7 @@ DEFAULTS = {
     },
     "scrub_api_key_env": True,           # never let a child process fall back to paid API keys
     "error_patterns": {
-        "usage_limit": r"usage limit|hit your .{0,20}limit|limit reached|rate.?limit|quota|out of (credits|usage)|try again (at|in)|upgrade to|\b429\b",
+        "usage_limit": r"usage[ _]limit|workspace_(owner|member)_credits_depleted|included usage is exhausted|hit your .{0,20}limit|limit reached|rate.?limit|quota|out of (credits|usage)|try again (at|in)|upgrade to|\b429\b",
         "auth": r"not logged in|please (run )?.{0,20}log ?in|login required|unauthori[sz]ed|\b401\b|\b403\b|authentication|invalid (api )?key|token (has )?expired",
         "transient": r"overloaded|\b50[0234]\b|\b529\b|timed? ?out|econnreset|enotfound|network|stream (disconnected|error)|connection (reset|refused|closed)|temporarily unavailable",
         "session_missing": r"(session|thread|conversation).{0,40}(not found|no such|does not exist|unknown)|no conversation found",

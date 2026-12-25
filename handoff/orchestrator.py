@@ -365,6 +365,7 @@ class Orchestrator:
         valid = outcome == "ok" and not problems
         if outcome == "ok" and problems:
             outcome = res["outcome"] = "no_result"
+            res["structured"] = None
         status_override = None if valid else "interrupted" if outcome in ("usage_limit", "interrupted", "timeout") else "checkpointed"
         rec = record.build(task, prov_name, res, git_after, resources, "provider" if valid else "reconstructed",
                            os.path.relpath(log_dir, self.paths.repo), status_override)

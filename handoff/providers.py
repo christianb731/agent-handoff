@@ -251,20 +251,19 @@ class CodexProvider(Provider):
         cmd = [self.binary, "exec"]
         if session_id:
             cmd += ["resume", session_id]
-        cmd += ["--json", "--output-schema", schema_path, *self.pcfg.get("args", [])]
+        cmd += ["--json", "--output-schema", schema_path]
+        args = iter(self.pcfg.get("args", []))
+        for arg in args:
+            # Resume only accepts the config equivalent of exec's sandbox flag.
+            if session_id and arg in ("-s", "--sandbox"):
+                cmd += ["-c", "sandbox_mode=" + json.dumps(next(args))]
+            elif session_id and arg.startswith(("--sandbox=", "-s=")):
+                cmd += ["-c", "sandbox_mode=" + json.dumps(arg.split("=", 1)[1])]
+            else:
+                cmd.append(arg)
         if repo and self.pcfg.get("git_writable", True):
-            # workspace-write keeps .git read-only; project rules require agents to commit milestones.
             git_dir = os.path.join(os.path.abspath(repo), ".git")
-            cmd += ["-c", f"sandbox_workspace_write.writable_roots={json.dumps([git_dir])}"]
-        if session_id:
-            # `exec resume` does not accept -s; translate sandbox to the config key.
-            fixed, it = [], iter(cmd)
-            for a in it:
-                if a in ("-s", "--sandbox"):
-                    fixed += ["-c", f"sandbox_mode=\"{next(it)}\""]
-                else:
-                    fixed.append(a)
-            cmd = fixed
+            cmd += ["-c", f"sandbox_workspace_write.writable_roots={json.dumps([git_dir], ensure_ascii=False)}"]
         if model_cfg.get("model"):
             cmd += ["-m", model_cfg["model"]]
         if model_cfg.get("effort"):

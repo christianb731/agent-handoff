@@ -39,13 +39,26 @@ RECORD_FIELDS = ("task_id", "objective", "status", "summary", "completed_work", 
                  "commits")
 
 
-def validate_structured(data):
-    """Return a list of problems; empty when the provider's final JSON is usable."""
-    if not isinstance(data, dict):
-        return ["final result is not an object"]
-    problems = [f"missing {k}" for k in FINAL_SCHEMA["required"] if k not in data]
-    if data.get("status") not in FINAL_SCHEMA["properties"]["status"]["enum"]:
-        problems.append(f"invalid status {data.get('status')!r}")
+def validate_structured(data, schema=FINAL_SCHEMA, path="result"):
+    """Check the object, array, string and enum constraints used by FINAL_SCHEMA."""
+    kind = schema["type"]
+    expected = {"object": dict, "array": list, "string": str}[kind]
+    if not isinstance(data, expected):
+        return [f"{path} must be {kind}"]
+    problems = []
+    if kind == "object":
+        properties = schema["properties"]
+        problems.extend(f"missing {path}.{key}" for key in schema["required"] if key not in data)
+        for key, value in data.items():
+            if key in properties:
+                problems.extend(validate_structured(value, properties[key], f"{path}.{key}"))
+            elif not schema["additionalProperties"]:
+                problems.append(f"unexpected {path}.{key}")
+    elif kind == "array":
+        for index, value in enumerate(data):
+            problems.extend(validate_structured(value, schema["items"], f"{path}[{index}]"))
+    elif "enum" in schema and data not in schema["enum"]:
+        problems.append(f"invalid {path} {data!r}")
     return problems
 
 

@@ -120,10 +120,27 @@ class TestScenarios(Harness):
         self.assertEqual(self.task(t["id"])["status"], "completed")
         self.assertFalse(calls[0]["env_api_key"], "API key env must be scrubbed")
         self.assertEqual(calls[0]["env_provider"], "codex")
-        self.assertIn("--output-schema", calls[0]["argv"])
+        argv = calls[0]["argv"]
+        self.assertEqual(argv[argv.index("--output-schema") + 1], self.paths.schema)
+        self.assertIn(f'sandbox_workspace_write.writable_roots=["{self.repo}/.git"]', argv)
         rec = record.load(self.paths, lambda *a, **k: None)
         self.assertEqual(rec["source"], "provider")
         self.assertEqual(self.events("switch"), [])
+
+    def test_codex_invalid_schema_checkpoints(self):
+        task = self.add_task()
+        self.scenario({"codex": [{"kind": "ok", "overrides": {
+            "tests": [{"command": "test", "result": "unknown", "details": ""}]}}]})
+        self.orch().run(once=True)
+        self.assertEqual(self.events("run_end")[0]["outcome"], "no_result")
+        self.assertEqual(self.task(task["id"])["status"], "checkpointed")
+        self.assertEqual(record.load(self.paths, lambda *a, **k: None)["source"], "reconstructed")
+
+    def test_codex_included_usage_exhausted(self):
+        self.add_task()
+        self.scenario({"codex": [{"kind": "usage_limit", "message": "Your included usage is exhausted."}]})
+        self.orch().run(once=True)
+        self.assertEqual(self.events("run_end")[0]["outcome"], "usage_limit")
 
     def test_prepare_threshold_adds_checkpoint_instruction(self):
         self.set_codex(86)
@@ -312,6 +329,7 @@ class TestScenarios(Harness):
         self.assertEqual(self.task(t["id"])["status"], "completed")
 
     def test_resume_same_provider_session_with_reconciliation(self):
+        self.cfg_over["providers"]["codex"]["args"] = ["--sandbox=workspace-write"]
         t = self.add_task()
         self.scenario({"codex": [{"kind": "ok", "status": "checkpointed"}, {"kind": "ok"}]})
         self.orch().run(once=True)
@@ -324,6 +342,8 @@ class TestScenarios(Harness):
         c = self.calls()[-1]
         self.assertEqual(c["argv"][1:3], ["resume", sid])
         self.assertIn("-c", c["argv"])  # sandbox translated for exec resume
+        self.assertIn('sandbox_mode="workspace-write"', c["argv"])
+        self.assertNotIn("--sandbox=workspace-write", c["argv"])
         self.assertNotIn("-s", c["argv"])
         self.assertIn("Reconcile", c["prompt"])
         self.assertIn("human edit between runs", c["prompt"])
@@ -381,7 +401,13 @@ class TestScenarios(Harness):
         st = {"session_id": "s", "errors": [], "structured": {"status": "completed"}}
         self.assertEqual(providers.classify(C.DEFAULTS, 0, st, "")[0], "ok")
         self.assertTrue(record.validate_structured({"status": "completed"}))
-        self.assertTrue(t)
+        complete = {k: [] for k in record.FINAL_SCHEMA["required"]}
+        complete.update(status="completed", summary="", next_action="")
+        self.assertFalse(record.validate_structured(complete))
+        for override in ({"extra": ""}, {"commits": [1]}, {"tests": [{}]},
+                         {"tests": [{"command": "", "result": "passed", "details": "", "extra": 1}]}):
+            with self.subTest(override=override):
+                self.assertTrue(record.validate_structured(dict(complete, **override)))
 
     def test_claude_api_key_source_disables_claude(self):
         self.add_task()
@@ -458,6 +484,8 @@ class TestParsing(unittest.TestCase):
     def test_classification(self):
         def cl(code, errors=(), stderr=""):
             return providers.classify(C.DEFAULTS, code, {"errors": list(errors), "structured": None}, stderr)[0]
+        self.assertEqual(cl(1, ["workspace_owner_credits_depleted"]), "usage_limit")
+        self.assertEqual(cl(1, ["workspace_member_usage_limit_reached"]), "usage_limit")
         self.assertEqual(cl(1, ["You've hit your usage limit. Try again at 4 PM."]), "usage_limit")
         self.assertEqual(cl(1, [], "Error: Not logged in. Please run /login"), "auth")
         self.assertEqual(cl(1, ["stream disconnected: 503"]), "transient")
@@ -474,6 +502,8 @@ class TestParsing(unittest.TestCase):
         p = providers.CodexProvider(C.DEFAULTS)
         cmd = p.build_cmd({"model": "m1", "effort": "low"}, "/s.json", "abc", "/r")
         self.assertIn('sandbox_workspace_write.writable_roots=["/r/.git"]', cmd)
+        unicode_cmd = p.build_cmd({}, "/s.json", "abc", "/project 🚂")
+        self.assertIn('sandbox_workspace_write.writable_roots=["/project 🚂/.git"]', unicode_cmd)
         self.assertEqual(cmd[:4], ["codex", "exec", "resume", "abc"])
         self.assertIn('sandbox_mode="workspace-write"', cmd)
         self.assertEqual(cmd[-1], "-")
