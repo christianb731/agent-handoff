@@ -576,8 +576,11 @@ class TestScenarios(Harness):
         self.assertEqual(q.next()["id"], c["id"])
         q.update(c["id"], status="completed")
         self.assertEqual(q.next()["id"], a["id"])
+        with self.assertRaises(Exception):
+            q.next(b["id"])  # explicit --task still respects unfinished dependencies
         q.update(a["id"], status="completed")
         self.assertEqual(q.next()["id"], b["id"])
+        self.assertEqual(q.next(b["id"])["id"], b["id"])
 
 
 class TestParsing(unittest.TestCase):

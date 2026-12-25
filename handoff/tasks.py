@@ -96,6 +96,10 @@ class TaskQueue:
             task = self.get(task_id)
             if task["status"] not in RUNNABLE:
                 raise TaskError(f"{task_id} is {task['status']}; reopen it with `handoff task set {task_id} status=pending`")
+            if not self.deps_done(task):
+                open_deps = [d for d in task["depends_on"] if self.get(d)["status"] != "completed"]
+                raise TaskError(f"{task_id} depends on unfinished {', '.join(open_deps)}; finish those first or remove "
+                                f"the dependency with `handoff task set {task_id} depends_on=`")
             return task
         candidates = [t for t in self.tasks if t["status"] in RUNNABLE and self.deps_done(t)]
         if not candidates:
