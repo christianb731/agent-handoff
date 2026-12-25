@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from . import config as C, gitstate, locks, providers, record, store, usage as U
+from . import config as C, gitstate, locks, providers, record, store, terminals, usage as U
 from .orchestrator import Orchestrator
 from .tasks import TaskError, TaskQueue, summary_line, CAPABILITIES, STATUSES
 
@@ -191,8 +191,10 @@ def cmd_usage(args, cfg, paths):
 def cmd_task(args, cfg, paths):
     q = TaskQueue(paths.tasks)
     if args.task_cmd == "add":
+        if args.terminal:
+            terminals.spec_for(cfg, args.terminal)
         t = q.add(args.objective, args.priority, args.depends or [], args.capability, args.files or [],
-                  args.accept or [], args.test or [], args.notes or "")
+                  args.accept or [], args.test or [], args.notes or "", args.terminal)
         print(f"added {t['id']}")
     elif args.task_cmd == "list":
         for t in q.tasks:
@@ -208,6 +210,10 @@ def cmd_task(args, cfg, paths):
                 v = int(v)
             elif k in ("depends_on", "files", "acceptance", "tests", "do_not_repeat"):
                 v = [x for x in v.split(",") if x]
+            elif k == "needs_terminal":
+                v = v or None
+                if v:
+                    terminals.spec_for(cfg, v)
             elif k not in ("status", "objective", "capability", "notes", "assigned_provider"):
                 raise TaskError(f"cannot set {k}")
             fields[k] = v
@@ -303,6 +309,22 @@ def cmd_metrics(args, cfg, paths):
     return 0
 
 
+def cmd_terminal(args, cfg, paths):
+    if args.list or not args.name:
+        for name, spec in (cfg.get("terminals") or {}).items():
+            state = "ready" if terminals.is_ready(paths.repo, spec) else "not ready"
+            print(f"{name}: {state}  command: {spec.get('command')}  ready: {spec.get('ready')}")
+        return 0
+    orch_log = lambda event, echo=False, **kw: store.append_jsonl(paths.events, {"ts": store.now_iso(), "event": event, **kw})
+    try:
+        ok, detail = terminals.ensure(cfg, paths, args.name, log=orch_log, out=print, force=args.force, wait=not args.no_wait)
+    except terminals.TerminalError as exc:
+        print(f"terminal error: {exc}", file=sys.stderr)
+        return 1
+    print(f"{args.name}: {detail}")
+    return 0 if ok or args.no_wait else 1
+
+
 def cmd_run(args, cfg, paths):
     orch = Orchestrator(cfg, paths, dry_run=args.dry_run, usage_file=args.usage_file)
     return orch.run(max_runs=args.max_runs, task_id=args.task, pinned=args.provider, once=args.once)
@@ -339,6 +361,7 @@ def build_parser():
     ta.add_argument("-a", "--accept", action="append", help="acceptance criterion (repeatable)")
     ta.add_argument("-t", "--test", action="append", help="required test command (repeatable)")
     ta.add_argument("-n", "--notes")
+    ta.add_argument("--terminal", help="operator terminal (from config) to open and wait for before running")
     tl = tsub.add_parser("list")
     tl.add_argument("--all", action="store_true")
     tsub.add_parser("show").add_argument("id")
@@ -361,6 +384,11 @@ def build_parser():
     lr.add_argument("--force", action="store_true")
     lr.add_argument("--owner")
     lsub.add_parser("status")
+    tm = sub.add_parser("terminal", help="open a configured operator terminal (operators only)")
+    tm.add_argument("name", nargs="?")
+    tm.add_argument("--list", action="store_true")
+    tm.add_argument("--force", action="store_true", help="open even if an earlier launch is still pending")
+    tm.add_argument("--no-wait", action="store_true", help="do not wait for the readiness check")
     sub.add_parser("record", help="print the latest handoff record")
     sub.add_parser("metrics", help="workflow efficiency summary")
     return ap
@@ -379,7 +407,7 @@ def main(argv=None):
         if args.cmd == "doctor":
             return cmd_doctor(args, cfg, paths, problems)
         return {"status": cmd_status, "usage": cmd_usage, "task": cmd_task, "use": cmd_use, "lock": cmd_lock,
-                "record": cmd_record, "metrics": cmd_metrics, "run": cmd_run}[args.cmd](args, cfg, paths)
+                "record": cmd_record, "metrics": cmd_metrics, "run": cmd_run, "terminal": cmd_terminal}[args.cmd](args, cfg, paths)
     except TaskError as exc:
         print(f"task error: {exc}", file=sys.stderr)
         return 1

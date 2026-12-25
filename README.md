@@ -38,6 +38,7 @@ handoff status             # active provider, current task, usage, locks, last r
 | `handoff use codex\|claude\|auto [--clear-unavailable]` | Manual provider override, persisted until `use auto` |
 | `handoff task add\|list [--all]\|show T1\|set T1 status=pending priority=1` | Task queue |
 | `handoff lock acquire\|release\|status NAME [--note ...] [--pid PID]` | Exclusive resources such as a live game session |
+| `handoff terminal [NAME] [--list] [--force] [--no-wait]` | Open a configured operator terminal and wait for its readiness check |
 | `handoff record` | Print the latest handoff record |
 | `handoff metrics` | Switches, reasons, completion rates, prompt sizes, recovery problems |
 | `handoff doctor [--probe]` | Diagnostics |
@@ -99,6 +100,28 @@ Simulated values replace real readings, including the mid-run interrupt check, a
 
 An agent runs `handoff lock acquire game --note "..."` before controlling a shared resource and `handoff lock release game --note "<state>"` after. Ownership comes from the environment the orchestrator sets for the provider process. If a run ends while its provider still holds a lock, the orchestrator runs that resource's `on_park` hooks (for example: release inputs, record state), stores their output in the lock and in the handoff record, and parks the lock. Only then can the next provider take it. A lock acquired with `--pid` (a detached deterministic experiment) is never parked while that process lives. Such experiments must detach completely (`setsid`, with stdin, stdout and stderr redirected) so they do not hold the provider's pipes open.
 
+## Operator terminals (human-attended processes)
+
+Some steps need a process the operator runs and answers in person, such as a guarded game host. Configure it once:
+
+```json
+"terminals": {"host": {"command": "python3 -m src.bridge host --launch", "ready": "scripts/game-state --ready", "timeout_minutes": 20}}
+```
+
+Then mark the task with `handoff task add "..." --terminal host`, or `handoff task set T2 needs_terminal=host`. Before running that task, `handoff run` does the following:
+
+- If the `ready` command already succeeds, it uses the running process as it is.
+- Otherwise it opens `command` in a new terminal window (konsole, gnome-terminal or xterm; override with `terminal_launcher`), then waits up to `timeout_minutes` for `ready` to exit 0 while you answer the prompts in that window.
+- If `ready` never succeeds, it stops without running a provider (exit code 4).
+
+The provider's prompt says the terminal belongs to the operator. You can also open one by hand with `handoff terminal host`.
+
+Safeguards:
+
+- The command refuses to run inside a provider run, so agents cannot open terminals.
+- It refuses while `.handoff/config.json` is untracked or has uncommitted changes, so an unreviewed edit can't change a command that runs outside any sandbox.
+- It never opens a second copy while one is ready or an earlier launch is still within its timeout. Use `--force` to relaunch anyway.
+
 ## Diagnostics and troubleshooting
 
 Every run writes `.handoff/run/logs/<time>-<provider>-<task>/` containing:
@@ -124,10 +147,12 @@ Every run writes `.handoff/run/logs/<time>-<provider>-<task>/` containing:
 | `api_key_detected` event | An API key or helper served Claude. Remove it; Claude stays disabled until `handoff use auto --clear-unavailable` |
 | "another orchestrator already owns this repository" | Another `handoff run` is active (see `handoff status`). The lock is released automatically if that process dies |
 | Repeated `usage_limit` but usage looks low | Burst rate limiting, not quota. Tune `error_patterns.usage_limit` and check `result.json` → `matched` |
+| "needs terminal ...: not ready after N min" | The readiness check never passed. Answer the prompts in the opened window or fix the error shown there, then run again (no duplicate window opens within the timeout) |
+| "config.json ... uncommitted changes" when opening a terminal | Review `git diff .handoff/config.json`, then commit it |
 | Corrupt state files | They are moved aside as `*.corrupt-<time>` and logged as `corrupt_file`. Inspect them, then delete |
 
 ## Tests
 
 ```sh
-python3 -m unittest -v     # 37 scenario and parser tests against fake CLIs, ~15 s, no quota used
+python3 -m unittest -v     # 43 scenario and parser tests against fake CLIs, ~15 s, no quota used
 ```

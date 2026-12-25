@@ -476,6 +476,98 @@ class TestScenarios(Harness):
         self.assertIn("game:", out.getvalue())
         self.assertIsNone(locks.read(paths, "game"))
 
+    # ----- operator terminals -----
+    def term_setup(self, ready_after_launch=True, extra=None):
+        flag = os.path.join(self.tmp, "ready.flag")
+        launches = os.path.join(self.tmp, "launches.txt")
+        cmd = f"echo launched >> {launches}" + (f"; touch {flag}" if ready_after_launch else "")
+        cfg = {"terminals": {"host": {"command": cmd, "ready": f"test -f {flag}", "timeout_minutes": 1}},
+               "terminal_launcher": ["sh", "-c", "{cmd}"]}
+        cfg.update(extra or {})
+        o = self.orch(cfg)
+        git(self.repo, "add", "-f", ".handoff/config.json")
+        git(self.repo, "commit", "-qm", "config")
+        return o, flag, launches
+
+    def launches(self, path):
+        if not os.path.exists(path):
+            return 0
+        with open(path) as fh:
+            return fh.read().count("launched")
+
+    def test_terminal_opened_and_waited_before_provider(self):
+        o, flag, launches = self.term_setup()
+        self.add_task("live task", needs_terminal="host")
+        clock = {"t": time.time()}
+        o.clock = lambda: clock["t"]
+
+        def sleeper(sec):
+            time.sleep(0.2)
+            clock["t"] += sec
+        o.sleep = sleeper
+        self.assertEqual(o.run(once=True), EXIT_OK)
+        self.assertEqual(self.launches(launches), 1)
+        self.assertTrue(self.events("terminal_ready"))
+        p = self.calls()[0]["prompt"]
+        self.assertIn("Operator terminal", p)
+        self.assertIn("do not start, close or answer prompts", p)
+
+    def test_terminal_already_ready_not_relaunched(self):
+        o, flag, launches = self.term_setup()
+        open(flag, "w").close()
+        self.add_task("live task", needs_terminal="host")
+        o.run(once=True)
+        self.assertEqual(self.launches(launches), 0)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_terminal_timeout_blocks_without_provider_or_duplicate(self):
+        o, flag, launches = self.term_setup(ready_after_launch=False)
+        self.add_task("live task", needs_terminal="host")
+        clock = {"t": time.time()}
+        o.clock = lambda: clock["t"]
+
+        def sleeper(sec):
+            time.sleep(0.05)
+            clock["t"] += sec
+        o.sleep = sleeper
+        self.assertEqual(o.run(once=True), 4)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(self.events("terminal_not_ready"))
+        # Second attempt inside the timeout window waits instead of opening another host.
+        clock["t"] -= 30
+        o2 = self.orch({"terminals": {"host": {"command": "echo launched", "ready": f"test -f {flag}", "timeout_minutes": 1}},
+                        "terminal_launcher": ["sh", "-c", "{cmd}"]})
+        git(self.repo, "commit", "-qam", "same config")
+        o2.clock, o2.sleep = o.clock, sleeper
+        o2.run(once=True)
+        self.assertEqual(self.launches(launches), 1)
+
+    def test_terminal_refused_inside_provider_run(self):
+        from handoff import terminals
+        o, flag, launches = self.term_setup()
+        os.environ["HANDOFF_PROVIDER"] = "codex"
+        with self.assertRaises(terminals.TerminalError):
+            terminals.ensure(o.cfg, o.paths, "host", log=o.log, out=self.out.append)
+        self.assertEqual(self.launches(launches), 0)
+
+    def test_terminal_refused_with_uncommitted_config(self):
+        o, flag, launches = self.term_setup()
+        with open(os.path.join(self.repo, ".handoff", "config.json"), "a") as fh:
+            fh.write(" ")
+        self.add_task("live task", needs_terminal="host")
+        self.assertEqual(o.run(once=True), 4)
+        self.assertEqual(self.launches(launches), 0)
+        self.assertIn("uncommitted", self.events("terminal_blocked")[0]["detail"])
+
+    def test_task_added_during_run_is_not_lost(self):
+        self.add_task("first")
+        o = self.orch()
+        self.scenario({"codex": [{"kind": "ok"}]})
+        TaskQueue(os.path.join(self.repo, ".handoff", "tasks.json")).add("added by another process")
+        o.run(max_runs=5)
+        q = TaskQueue(os.path.join(self.repo, ".handoff", "tasks.json"))
+        self.assertEqual([t["status"] for t in q.tasks], ["completed", "completed"])
+
     def test_dependencies_and_priority(self):
         a = self.add_task("low", priority=5)
         b = self.add_task("high but blocked", priority=1, depends_on=[a["id"]])

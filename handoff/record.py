@@ -179,7 +179,7 @@ def _resource_block(resources):
             "`handoff lock release NAME --note '<state>'`; a parked lock's previous owner has stopped):\n" + "\n".join(lines))
 
 
-def build_prompt(task, rec, git, commits_since, resources, cfg, *, provider, resuming, usage_note=""):
+def build_prompt(task, rec, git, commits_since, resources, cfg, *, provider, resuming, usage_note="", operator_note=""):
     docs = cfg.get("context_docs") or []
     parts = []
     if resuming:
@@ -209,6 +209,8 @@ def build_prompt(task, rec, git, commits_since, resources, cfg, *, provider, res
     res = _resource_block(resources)
     if res:
         parts.append(res)
+    if operator_note:
+        parts.append(f"## Operator terminal\n{operator_note}")
     if usage_note:
         parts.append(f"## Usage\n{usage_note}")
     parts.append(

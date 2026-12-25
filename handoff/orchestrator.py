@@ -3,7 +3,7 @@ import os
 import subprocess
 import time
 
-from . import gitstate, locks, providers, record, store, usage as U
+from . import gitstate, locks, providers, record, store, terminals, usage as U
 from .tasks import TaskQueue
 
 BIN_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin")
@@ -195,6 +195,16 @@ class Orchestrator:
                 if not task:
                     self.log("queue_empty", echo=True)
                     return EXIT_OK
+                if task.get("needs_terminal") and not self.dry_run:
+                    try:
+                        ok, detail = terminals.ensure(self.cfg, self.paths, task["needs_terminal"], log=self.log,
+                                                      out=self.out, sleep=self.sleep, clock=self.clock)
+                    except terminals.TerminalError as exc:
+                        ok, detail = False, str(exc)
+                    if not ok:
+                        self.log("terminal_blocked", echo=True, task=task["id"], terminal=task["needs_terminal"], detail=detail)
+                        self.out(f"[handoff] {task['id']} needs terminal '{task['needs_terminal']}': {detail}. No provider was run.")
+                        return EXIT_HOOK
                 d = self.select(pinned)
                 self.save_state()
                 self.log("decision", echo=True, task=task["id"], provider=d["provider"], switch_from=d["switch_from"],
@@ -259,6 +269,14 @@ class Orchestrator:
         store.write_json(self.paths.schema, record.FINAL_SCHEMA)
         self.out(f"[dry-run] would run {prov} on {task['id']} (resume={session.get('id')}) "
                  f"model={p.model_for(task['capability'])}")
+        if task.get("needs_terminal"):
+            name = task["needs_terminal"]
+            try:
+                spec = terminals.spec_for(self.cfg, name)
+                state = "ready" if terminals.is_ready(self.paths.repo, spec) else "not ready: would open it and wait"
+                self.out(f"[dry-run] terminal '{name}' ({spec['command']}): {state}")
+            except terminals.TerminalError as exc:
+                self.out(f"[dry-run] terminal '{name}': {exc}")
         if d["switch_from"]:
             self.out(f"[dry-run] would transfer ownership {d['switch_from']} -> {prov}: {d['reason']}")
         self.out(f"[dry-run] command: {' '.join(p.build_cmd(p.model_for(task['capability']), self.paths.schema, session.get('id'), self.paths.repo)[:6])} ...")
@@ -273,8 +291,15 @@ class Orchestrator:
         since = gitstate.log_since(self.paths.repo, base) if base and base != git.get("head") else []
         resources = {name: None for name in self.cfg.get("resources", {})}
         resources.update(locks.list_all(self.paths))
+        operator_note = ""
+        if task.get("needs_terminal"):
+            spec = (self.cfg.get("terminals") or {}).get(task["needs_terminal"]) or {}
+            operator_note = (f"The operator's terminal '{task['needs_terminal']}' (`{spec.get('command')}`) is open and "
+                             f"passed its readiness check (`{spec.get('ready')}`). It belongs to the operator: do not start, "
+                             f"close or answer prompts for it.")
         prompt = record.build_prompt(task, rec, git, since, resources, self.cfg,
-                                     provider=prov, resuming=bool(session_id), usage_note=self.usage_note(d))
+                                     provider=prov, resuming=bool(session_id), usage_note=self.usage_note(d),
+                                     operator_note=operator_note)
         return prompt, rec, git
 
     def execute(self, task, d):
@@ -294,8 +319,9 @@ class Orchestrator:
         res = self._invoke(prov, task, prompt, log_dir, session_id)
         if res["outcome"] == "session_missing" and session_id:
             self.log("session_resume_failed", echo=True, provider=prov_name, session=session_id, matched=res["matched"])
-            task["sessions"].pop(prov_name, None)
-            self.queue.save()
+            sessions = dict(self.queue.get(task["id"]).get("sessions") or {})
+            sessions.pop(prov_name, None)
+            task = self.queue.update(task["id"], sessions=sessions)
             prompt, _, _ = self.compose(task, prov_name, d, None)
             res = self._invoke(prov, task, prompt, log_dir + "-fresh", None)
             log_dir = log_dir + "-fresh"

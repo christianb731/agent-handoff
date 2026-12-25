@@ -31,6 +31,11 @@ DEFAULTS = {
         "pre_run": [],                   # shell commands before each provider run
         "pre_handoff": [],               # shell commands before ownership changes provider
     },
+    # Operator terminals opened before tasks that need a human-attended process, e.g.
+    # {"host": {"command": "python3 -m src.bridge host --launch", "ready": "scripts/game-state --ready",
+    #           "timeout_minutes": 20}}
+    "terminals": {},
+    "terminal_launcher": None,           # argv template with "{cmd}"; auto: konsole, gnome-terminal, xterm
     # Exclusive resources, e.g. {"game": {"on_park": ["python3 -m src.bridge status"]}}
     "resources": {},
     "git": {
