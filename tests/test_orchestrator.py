@@ -465,6 +465,17 @@ class TestScenarios(Harness):
         self.assertEqual(snap["dirty"], [" M AGENTS.md"])
         self.assertEqual(snap["staged"], 0)
 
+    def test_cli_lock_commands(self):
+        from handoff import cli
+        cfg, paths, _ = C.load(self.repo)
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["-C", self.repo, "lock", "status"]), 0)
+            self.assertEqual(cli.main(["-C", self.repo, "lock", "acquire", "game", "--owner", "codex"]), 0)
+            self.assertEqual(cli.main(["-C", self.repo, "lock", "status"]), 0)
+            self.assertEqual(cli.main(["-C", self.repo, "lock", "release", "game", "--owner", "codex"]), 0)
+        self.assertIn("game:", out.getvalue())
+        self.assertIsNone(locks.read(paths, "game"))
+
     def test_dependencies_and_priority(self):
         a = self.add_task("low", priority=5)
         b = self.add_task("high but blocked", priority=1, depends_on=[a["id"]])

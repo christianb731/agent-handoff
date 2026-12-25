@@ -239,7 +239,7 @@ def cmd_use(args, cfg, paths):
 
 
 def cmd_lock(args, cfg, paths):
-    owner = args.owner or os.environ.get("HANDOFF_PROVIDER") or "human"
+    owner = getattr(args, "owner", None) or os.environ.get("HANDOFF_PROVIDER") or "human"
     task = os.environ.get("HANDOFF_TASK") or None
     try:
         if args.lock_cmd == "acquire":

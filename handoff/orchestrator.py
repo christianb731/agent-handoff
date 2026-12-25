@@ -53,7 +53,7 @@ class Orchestrator:
             try:
                 p = subprocess.run(cmd, shell=True, cwd=self.paths.repo, capture_output=True, text=True,
                                    timeout=300, env=env)
-                res = {"cmd": cmd, "exit": p.returncode, "output": (p.stdout + p.stderr)[-800:]}
+                res = {"cmd": cmd, "exit": p.returncode, "output": (p.stdout + p.stderr)[-2000:]}
             except subprocess.TimeoutExpired:
                 res = {"cmd": cmd, "exit": None, "output": "timed out after 300s"}
             results.append(res)
@@ -429,7 +429,7 @@ class Orchestrator:
                 hooks = (self.cfg["resources"].get(name) or {}).get("on_park", [])
                 hook_out = self.run_hooks("on_park", hooks, self.env_for(owner)) if hooks else []
                 parked, info = locks.park(self.paths, name, owner,
-                                          state=[{"cmd": h["cmd"], "exit": h["exit"], "output": h["output"][-400:]} for h in hook_out] or None)
+                                          state=[{"cmd": h["cmd"], "exit": h["exit"], "output": h["output"][-2000:]} for h in hook_out] or None)
                 self.log("resource_parked" if parked else "resource_still_running", echo=True,
                          resource=name, owner=owner, pid=info.get("pid"))
             out[name] = info

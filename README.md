@@ -129,5 +129,5 @@ Every run writes `.handoff/run/logs/<time>-<provider>-<task>/` containing:
 ## Tests
 
 ```sh
-python3 -m unittest -v     # 33 scenario and parser tests against fake CLIs, ~15 s, no quota used
+python3 -m unittest -v     # 37 scenario and parser tests against fake CLIs, ~15 s, no quota used
 ```
