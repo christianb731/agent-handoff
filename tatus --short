@@ -1,3 +1,0 @@
-[33m04118f5[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Handle Codex resume sandbox options, validate handoff schemas and detect exhaustion messages
-[33meb9cd80[m[33m ([m[1;31morigin/main[m[33m)[m Add operator steps for the Codex review after its usage reset
-[33m4186894[m Add Codex/Claude Code automatic handoff orchestrator
