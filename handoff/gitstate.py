@@ -2,9 +2,9 @@
 import subprocess
 
 
-def _git(repo, *args, timeout=30):
+def _git(repo, *args, timeout=30, strip=True):
     p = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=timeout)
-    return p.returncode, p.stdout.strip(), p.stderr.strip()
+    return p.returncode, p.stdout.strip() if strip else p.stdout, p.stderr.strip()
 
 
 def snapshot(repo, max_files=40):
@@ -22,7 +22,8 @@ def snapshot(repo, max_files=40):
         if rc == 0:
             ahead, behind = counts.split()
             snap["ahead"], snap["behind"] = int(ahead), int(behind)
-    rc, status, _ = _git(repo, "status", "--porcelain=v1", "--untracked-files=normal")
+    rc, status, _ = _git(repo, "status", "--porcelain=v1", "--untracked-files=normal", strip=False)
+    # Porcelain columns are positional: stripping would shift the first line (" M path").
     lines = [ln for ln in status.splitlines() if ln and not ln[3:].startswith(".handoff/")]
     snap["dirty_count"] = len(lines)
     snap["dirty"] = lines[:max_files]

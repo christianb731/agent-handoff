@@ -20,15 +20,23 @@
         "python3 -m unittest -v"
       ],
       "notes": "",
-      "status": "pending",
-      "assigned_provider": null,
+      "status": "completed",
+      "assigned_provider": "codex",
       "checkpoint": null,
-      "sessions": {},
+      "sessions": {
+        "codex": {
+          "id": "01a2aafa-b071-7532-9bfa-d75dca58c363",
+          "last_head": "04118f57a48c546ab90b48c274618a7bc8d20dc7",
+          "at": "2026-12-24T21:18:21-0500"
+        }
+      },
       "attempts": 0,
       "failures": [],
-      "do_not_repeat": [],
+      "do_not_repeat": [
+        "The sandbox write probe stopped before either write because Codex rejected the App Server socket directory permissions. Isolating HOME, CODEX_HOME, and XDG_RUNTIME_DIR did not resolve it."
+      ],
       "created_at": "2026-12-24T18:25:34-0500",
-      "updated_at": "2026-12-24T18:25:34-0500"
+      "updated_at": "2026-12-24T21:18:21-0500"
     }
   ]
 }

@@ -450,6 +450,21 @@ class TestScenarios(Harness):
         finally:
             first.lock.release()
 
+    def test_git_snapshot_porcelain_columns(self):
+        from handoff import gitstate
+        with open(os.path.join(self.repo, "AGENTS.md"), "a") as fh:
+            fh.write("unstaged edit\n")
+        os.makedirs(os.path.join(self.repo, ".handoff"), exist_ok=True)
+        with open(os.path.join(self.repo, ".handoff", "tasks.json"), "w") as fh:
+            fh.write("{}")
+        git(self.repo, "add", ".handoff/tasks.json")
+        git(self.repo, "commit", "-qm", "track tasks")
+        with open(os.path.join(self.repo, ".handoff", "tasks.json"), "w") as fh:
+            fh.write('{"x": 1}')
+        snap = gitstate.snapshot(self.repo)
+        self.assertEqual(snap["dirty"], [" M AGENTS.md"])
+        self.assertEqual(snap["staged"], 0)
+
     def test_dependencies_and_priority(self):
         a = self.add_task("low", priority=5)
         b = self.add_task("high but blocked", priority=1, depends_on=[a["id"]])
