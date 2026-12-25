@@ -32,8 +32,9 @@ class TaskQueue:
     @contextlib.contextmanager
     def _locked(self):
         """Exclusive read-modify-write: reload under the lock, save on success."""
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path + ".lock", "a") as lock:
+        lock_dir = os.path.join(os.path.dirname(self.path) or ".", "run")  # git-ignored runtime folder
+        os.makedirs(lock_dir, exist_ok=True)
+        with open(os.path.join(lock_dir, "tasks.lock"), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.reload()
             yield
